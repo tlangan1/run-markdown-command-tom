@@ -1,37 +1,39 @@
-import * as vscode from 'vscode';
-import { CommandCodeLensProvider } from './commandCodeLensProvider';
-import cp = require('child_process');
+import * as vscode from "vscode";
+import { CommandCodeLensProvider } from "./commandCodeLensProvider";
 
-export function activate(context: vscode.ExtensionContext) {
-	context.subscriptions.push(
-		vscode.commands.registerCommand('markdown.run.command', (args) => {
-			var term = vscode.window.activeTerminal || vscode.window.createTerminal();
-			// check if there's a running command in the active terminal, if there is one
-			// create a new term
-			term.processId.then(pid => {
-				cp.exec('ps -o state= -p ' + pid, (error, stdout, stderr) => {
-					if (error) {
-						// if we can't check just send to the current one...
-						term.show();
-						term.sendText(args.command);
-						return;
-					}
+const TERMINAL_NAME = "Markdown Command Runner";
+let commandTerminal: vscode.Terminal | undefined;
 
-					// a + in the state indicates a process running in foreground
-					if (!stdout.includes('+')) {
-						term = vscode.window.createTerminal();
-					}
-					term.show();
-					term.sendText(args.command);
-				});
-			});
-		})
-	);
-
-	context.subscriptions.push(
-		vscode.languages.registerCodeLensProvider({ language: 'markdown', scheme: 'file' },
-			new CommandCodeLensProvider())
-	);
+function getCommandTerminal(): vscode.Terminal {
+  if (!commandTerminal) {
+    commandTerminal = vscode.window.createTerminal(TERMINAL_NAME);
+  }
+  return commandTerminal;
 }
 
-export function deactivate() { }
+export function activate(context: vscode.ExtensionContext) {
+  context.subscriptions.push(
+    vscode.window.onDidCloseTerminal((terminal) => {
+      if (commandTerminal && terminal === commandTerminal) {
+        commandTerminal = undefined;
+      }
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("markdown.run.command", (args) => {
+      const term = getCommandTerminal();
+      term.show();
+      term.sendText(args.command);
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.languages.registerCodeLensProvider(
+      { language: "markdown", scheme: "file" },
+      new CommandCodeLensProvider(),
+    ),
+  );
+}
+
+export function deactivate() {}
